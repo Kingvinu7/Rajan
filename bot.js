@@ -1,4 +1,6 @@
 const { Telegraf } = require('telegraf');
+const { askHermes, hermesOptions } = require('./hermes');
+const { searchWeb } = require('./live-search');
 const { CHART_HELP, ChartUnavailable, parseChartRequest, getMarketChart, chartCaption, trackerLink } = require('./market-chart');
 const { renderMarketChart } = require('./render-market-chart');
 
@@ -110,6 +112,10 @@ function normalizeQuery(text) {
   return text
     .replace(/sreelanka/gi, 'Sri Lanka')
     .replace(/srilanka/gi, 'Sri Lanka');
+}
+
+function searchForHermes(query) {
+  return searchWeb(normalizeQuery(query), { deepSeekKey: DEEPSEEK_API_KEY, tavilyKey: TAVILY_API_KEY });
 }
 
 async function tavilySearch(query) {
@@ -318,9 +324,11 @@ bot.on('message', async (ctx) => {
     const isMentioned = text.includes(`@${botUsername}`);
     const isReplyToBot = repliedMsg?.from?.id === ctx.botInfo.id;
     const chartCommand = text.match(/^\/chart(?:@([a-z0-9_]+))?(?:\s|$)/i);
+    const hermesCommand = /^\/hermes(?:@([a-z0-9_]+))?(?:\s+([\s\S]*))?$/i.exec(text);
     if (chartCommand?.[1] && chartCommand[1].toLowerCase() !== botUsername.toLowerCase()) return;
+    if (hermesCommand?.[1] && hermesCommand[1].toLowerCase() !== botUsername.toLowerCase()) return;
 
-    if (!isMentioned && !isReplyToBot && !chartCommand) return;
+    if (!isMentioned && !isReplyToBot && !chartCommand && !hermesCommand) return;
 
     const cleanText = text.replace(new RegExp(`@${botUsername}`, 'gi'), '').trim();
     if (!cleanText && !hasPhoto) return;
@@ -330,6 +338,30 @@ bot.on('message', async (ctx) => {
       const chartRequest = parseChartRequest(cleanText, explicitChart);
       if (chartRequest) {
         await replyWithMarketChart(ctx, chartRequest);
+        return;
+      }
+    }
+
+    const hermesReply = hermesOptions(ctx.chat.id) && msg.text && cleanText && !hasPhoto &&
+      !msg.forward_origin && !msg.sender_chat && (!repliedMsg || isReplyToBot);
+    if (hermesCommand || hermesReply) {
+      const replyOptions = {
+        reply_to_message_id: msg.message_id,
+        ...(msg.is_topic_message && msg.message_thread_id > 1 ? { message_thread_id: msg.message_thread_id } : {}),
+        link_preview_options: { is_disabled: true },
+      };
+      let reply;
+      try {
+        const query = hermesCommand ? (hermesCommand[2] || '').trim() : `ask ${cleanText}`;
+        const checkWeb = Boolean(hermesCommand || shouldSearch(cleanText, false) || searchTopicFor(cleanText));
+        if (hermesReply || /^(?:ask|teach)\s+/i.test(query)) await ctx.sendChatAction('typing');
+        reply = await askHermes(ctx, query, searchForHermes, { checkWeb });
+      } catch (error) {
+        console.warn('Hermes request failed:', error.message);
+        if (hermesCommand) reply = 'Hermes couldn’t finish that request right now. Try again in a bit.';
+      }
+      if (reply) {
+        await ctx.reply(reply, replyOptions);
         return;
       }
     }
