@@ -8,19 +8,28 @@ const hermesHelp = [
   'These commands send your text to Hermes, which keeps a transcript and can propose memories or skill updates for review. Use regular Rajan commands for other questions. Ask the bot owner to remove anything you shared.',
 ].join('\n');
 
-function hermesOptions(chatId) {
-  const { HERMES_API_BASE_URL, HERMES_API_KEY, HERMES_CHAT_ID } = process.env;
-  if (!process.env.TELEGRAM_WEBHOOK_SECRET) return null;
-  if (!HERMES_API_BASE_URL || !HERMES_API_KEY || String(chatId) !== HERMES_CHAT_ID) return null;
+function hermesConfig() {
+  const { HERMES_API_BASE_URL, HERMES_API_KEY, HERMES_CHAT_ID, TELEGRAM_WEBHOOK_SECRET } = process.env;
+  if (!HERMES_API_BASE_URL || !HERMES_API_KEY || !HERMES_CHAT_ID || !TELEGRAM_WEBHOOK_SECRET) return null;
+
+  const groupId = HERMES_CHAT_ID.trim();
+  const chatId = /^100\d{10}$/.test(groupId) ? `-${groupId}` : groupId;
+  if (!/^-[1-9]\d*$/.test(chatId) || !Number.isSafeInteger(Number(chatId))) return null;
+
   try {
     const base = new URL(HERMES_API_BASE_URL);
     const localhost = ['127.0.0.1', 'localhost', '[::1]'].includes(base.hostname);
     if (base.protocol !== 'https:' && !(base.protocol === 'http:' && localhost)) return null;
     if (base.username || base.password || base.search || base.hash || !/\/v1\/?$/.test(base.pathname)) return null;
-    return { base: base.href.replace(/\/$/, ''), key: HERMES_API_KEY };
+    return { base: base.href.replace(/\/$/, ''), key: HERMES_API_KEY, chatId };
   } catch {
     return null;
   }
+}
+
+function hermesOptions(chatId) {
+  const config = hermesConfig();
+  return config?.chatId === String(chatId) ? config : null;
 }
 
 async function askHermes(ctx, query, search, { checkWeb = true } = {}) {
@@ -95,4 +104,4 @@ async function askHermes(ctx, query, search, { checkWeb = true } = {}) {
   return sources.length ? `${reply}\n\nSources\n${sources.slice(0, 3).map(({ url }) => url).join('\n')}` : reply;
 }
 
-module.exports = { askHermes, hermesOptions };
+module.exports = { askHermes, hermesConfig, hermesOptions };
