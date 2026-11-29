@@ -1,9 +1,21 @@
+const { timingSafeEqual } = require('node:crypto');
 const bot = require('../bot');
+
+const secret = Buffer.from(process.env.TELEGRAM_WEBHOOK_SECRET || '');
 
 module.exports = async (req, res) => {
   if (req.method !== 'POST') {
     res.status(200).send('Bot is running.');
     return;
+  }
+
+  if (secret.length) {
+    const header = req.headers?.['x-telegram-bot-api-secret-token'];
+    const supplied = Buffer.from(typeof header === 'string' ? header : '');
+    if (supplied.length !== secret.length || !timingSafeEqual(supplied, secret)) {
+      res.status(403).send('Forbidden');
+      return;
+    }
   }
 
   try {
