@@ -1,7 +1,9 @@
 const { timingSafeEqual } = require('node:crypto');
 const bot = require('../bot');
+const { hermesOptions } = require('../hermes');
 
-const secret = Buffer.from(process.env.TELEGRAM_WEBHOOK_SECRET || '');
+const hermesEnabled = Boolean(hermesOptions(process.env.HERMES_CHAT_ID));
+const secret = Buffer.from(hermesEnabled ? process.env.TELEGRAM_WEBHOOK_SECRET : '');
 
 module.exports = async (req, res) => {
   if (req.method !== 'POST') {
