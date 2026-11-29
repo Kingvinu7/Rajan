@@ -48,7 +48,7 @@ Done — add the bot to any group, @mention it or reply to its messages, and it'
 
 ## Hermes with DeepSeek
 
-Rajan can send directly addressed text in one configured group to a dedicated Hermes Agent profile. Hermes uses the DeepSeek API on its own host. The existing Telegram webhook also handles `/hermes skills`, `/hermes ask <question>`, and `/hermes teach <your own note>`. The Hermes profile stores conversations and stages memory or skill writes for owner review. The application sends the member's own text from each new message. A question about a photo continues through the existing image path.
+Rajan can send directly addressed text in one configured group to a dedicated Hermes Agent profile. Hermes uses the DeepSeek API on its own host. The existing Telegram webhook also handles `/hermes skills`, `/hermes <question>`, and `/hermes teach <your own note>`. The Hermes profile stores conversations and stages memory or skill writes for owner review. The application sends the member's own text from each new message. A question about a photo continues through the existing image path.
 
 1. Set up the [Hermes API server](https://hermes-agent.nousresearch.com/docs/user-guide/features/api-server) on a persistent host with DeepSeek configured. Limit the profile to the installed skills and tools the group can use. Set memory and skill writes to require review. Use authenticated HTTPS for the connection from Vercel.
 2. Generate a Telegram webhook secret with `openssl rand -hex 32`, or reuse the secret already registered for Rajan. With the existing bot token in a private shell variable, register the current webhook URL with the secret. Keep any other existing webhook settings.
@@ -61,6 +61,6 @@ Rajan can send directly addressed text in one configured group to a dedicated He
    ```
 
 3. Set `TELEGRAM_WEBHOOK_SECRET` to that same value in the Vercel production environment. Also set `HERMES_API_BASE_URL` to the HTTPS URL ending in `/v1`, `HERMES_API_KEY` to the key for that endpoint, and `HERMES_CHAT_ID` to the target group's numeric Bot API ID. Redeploy.
-4. In the target group, run `/hermes skills` and then `/hermes ask <question>` to check the connection.
+4. In the target group, run `/hermes skills` and then `/hermes <question>` to check the connection.
 
 If an ordinary Hermes reply fails, Rajan falls back to the existing DeepSeek integration. Removing `HERMES_API_KEY` and redeploying disables Hermes without changing the Telegram webhook URL.

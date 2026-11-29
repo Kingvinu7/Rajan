@@ -2,10 +2,10 @@ const { createHmac } = require('node:crypto');
 const { malayalamGuidance, prefersMalayalam } = require('./reply-language');
 
 const hermesHelp = [
-  '/hermes ask <question> for a web-checked answer from Hermes.',
+  '/hermes <question> for a web-checked answer.',
   '/hermes skills to see the skills the group can use.',
   '/hermes teach <note> to share a preference or workflow you wrote.',
-  'These commands send your text to Hermes, which keeps a transcript and can propose memories or skill updates for review. Use regular Rajan commands for other questions. Ask the bot owner to remove anything you shared.',
+  'Hermes keeps a transcript and can propose memory or skill updates for review. Ask the bot owner to remove anything you shared.',
 ].join('\n');
 
 function hermesConfig() {
@@ -33,6 +33,7 @@ function hermesOptions(chatId) {
 }
 
 async function askHermes(ctx, query, search, { checkWeb = true } = {}) {
+  query = query.trim();
   const options = hermesOptions(ctx.chat.id);
   if (!options) return 'Hermes isn’t connected in this group yet.';
   const authorization = { Authorization: `Bearer ${options.key}` };
@@ -47,17 +48,17 @@ async function askHermes(ctx, query, search, { checkWeb = true } = {}) {
     const skills = Array.isArray(result) ? result : result?.data;
     if (!Array.isArray(skills)) throw new Error('Hermes returned an invalid skill list.');
     const installed = skills.flatMap(({ name }) => typeof name === 'string' ? [name.slice(0, 80)] : []).slice(0, 20);
-    return installed.length ? ['Hermes skills', ...installed, 'Ask me to use a skill with /hermes ask.'].join('\n') : 'There are no Hermes skills installed yet.';
+    return installed.length ? ['Hermes skills', ...installed, 'Use /hermes followed by your question to ask me to use a skill.'].join('\n') : 'There are no Hermes skills installed yet.';
   }
 
-  const request = /^(ask|teach)\s+(\S[\s\S]*)$/i.exec(query);
-  if (!request) return hermesHelp;
+  const subcommand = /^(ask|teach)(?:\s+|$)/i.exec(query);
+  const text = query.slice(subcommand?.[0].length ?? 0).trim();
+  if (!text || query.toLowerCase() === 'help') return hermesHelp;
   if (!ctx.from?.id || ctx.message.forward_origin || ctx.message.sender_chat) {
-    return 'Send your own text using /hermes ask or /hermes teach.';
+    return 'Send your own question with /hermes or your own note with /hermes teach.';
   }
 
-  const teaching = request[1].toLowerCase() === 'teach';
-  const text = request[2].trim();
+  const teaching = subcommand?.[1].toLowerCase() === 'teach';
   const needsEvidence = !teaching && checkWeb;
   const sources = needsEvidence ? await search(text) : [];
   if (needsEvidence && !sources.length) {
