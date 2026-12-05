@@ -14,6 +14,9 @@ if (!DEEPSEEK_API_KEY) throw new Error('Missing DEEPSEEK_API_KEY env var');
 
 const bot = new Telegraf(BOT_TOKEN);
 
+// Hermes only handles the /hermes command. Normal chat uses Rajan's main prompt and one shared history.
+const HERMES_FOR_NORMAL_CHAT = false;
+
 const HISTORY_LIMIT = 10;
 const chatHistory = new Map();
 
@@ -195,8 +198,11 @@ async function deepSeekReply(request) {
   return data.choices?.[0]?.message;
 }
 
-async function getAIReply(chatId, userText, { imagePart, searchContext, searchAttempted, webTopic }) {
-  const displayText = userText + (imagePart ? ' [sent a photo]' : '');
+async function getAIReply(chatId, userText, { userName, replyContext, imagePart, searchContext, searchAttempted, webTopic }) {
+  // Prefix the speaker's name (so Rajan can tell people apart) and the message they replied to
+  const speaker = userName ? `${userName}: ` : '';
+  const quoted = replyContext ? `${replyContext}\n` : '';
+  const displayText = `${quoted}${speaker}${userText}` + (imagePart ? ' [sent a photo]' : '');
   pushHistory(chatId, 'user', displayText);
 
   const history = chatHistory.get(chatId);
@@ -342,7 +348,7 @@ bot.on('message', async (ctx) => {
       }
     }
 
-    const hermesReply = hermesOptions(ctx.chat.id) && msg.text && cleanText && !hasPhoto &&
+    const hermesReply = HERMES_FOR_NORMAL_CHAT && hermesOptions(ctx.chat.id) && msg.text && cleanText && !hasPhoto &&
       !msg.forward_origin && !msg.sender_chat && (!repliedMsg || isReplyToBot);
     if (hermesCommand || hermesReply) {
       const replyOptions = {
@@ -385,6 +391,11 @@ bot.on('message', async (ctx) => {
       ? (cleanText ? `${cleanText} (note: the photo failed to load on my end, tell the user you couldn't load it and ask them to resend)` : "(note: a photo was sent but failed to load, tell the user you couldn't load it and ask them to resend)")
       : (cleanText || 'What do you think of this photo?');
 
+    const userName = ctx.from?.first_name || ctx.from?.username || 'someone';
+    const repliedText = (repliedMsg?.text || repliedMsg?.caption || '').replace(/\s+/g, ' ').trim();
+    const repliedName = isReplyToBot ? 'Rajan' : (repliedMsg?.from?.first_name || repliedMsg?.from?.username || 'someone');
+    const replyContext = repliedText ? `[Replying to ${repliedName}: "${repliedText.slice(0, 300)}"]` : '';
+
     const topic = searchTopicFor(promptText, chatHistory.get(ctx.chat.id));
     const lookupRequested = shouldSearch(promptText, Boolean(imagePart));
     let webTopic = topic;
@@ -395,7 +406,7 @@ bot.on('message', async (ctx) => {
 
     console.log(`hasPhoto=${hasPhoto} imageAttached=${Boolean(imagePart)} photoFailed=${photoFailed} searched=${searchAttempted} webTopic=${webTopic || 'none'}`);
 
-    const reply = await getAIReply(ctx.chat.id, promptText, { imagePart, searchContext, searchAttempted, webTopic });
+    const reply = await getAIReply(ctx.chat.id, promptText, { userName, replyContext, imagePart, searchContext, searchAttempted, webTopic });
     if (reply) await ctx.reply(reply, { reply_to_message_id: msg.message_id });
   } catch (err) {
     console.error('Error handling message:', err);
